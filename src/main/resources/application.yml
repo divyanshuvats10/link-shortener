@@ -26,6 +26,7 @@ spring:
       acks: 1
       properties:
         linger.ms: 5
+        max.block.ms: 500   # default 60 s: a Kafka outage must not hang redirects waiting for metadata
     consumer:
       auto-offset-reset: earliest
 

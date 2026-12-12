@@ -24,7 +24,7 @@ A link shortener built to measure how it performs under load. It uses Spring Boo
 
 ```powershell
 docker compose up -d              # Postgres, Redis, Kafka
-mvn spring-boot:run               # or: docker compose --profile app up --build
+./mvnw spring-boot:run            # or: docker compose --profile app up --build
 ```
 
 ```powershell
@@ -71,10 +71,31 @@ Run-to-run variation on one laptop is noticeable: the earlier cached run at 2,00
 |---|---|---|---|---|
 | Redirect, AWS deployment | | | | |
 
+## Reliability
+
+Redis and Kafka make the service faster; they are not allowed to take it down.
+
+| Failure | What happens |
+|---|---|
+| Redis unreachable | Redirects and link creation fall back to Postgres only (logged as a warning). The rate limiter **fails open**: requests are allowed rather than rejected while limits can't be checked. |
+| Unknown short code | 404, and the miss is cached for 60 s (negative caching), so scanners hammering random codes don't reach Postgres every time. |
+| Two requests draw the same random code | The `UNIQUE` constraint on `links.code` rejects the second insert; it retries with a new code (up to 5 attempts). No check-then-insert race. |
+| Bad input | Consistent JSON errors: `{"error":"validation_failed","message":...,"details":[{"field":"url",...}]}`; unexpected errors return a generic 500 without leaking stack traces or SQL. |
+| Kafka slow or down | Click events are sent fire-and-forget. `max.block.ms` is capped at 500 ms (the default is 60 s), so an outage adds at most that to a redirect instead of hanging it. Clicks during the outage are logged and dropped: analytics are best-effort, redirects are not. |
+
+## Tests
+
+```powershell
+./mvnw verify      # needs Docker running
+```
+
+- **Unit tests** (Mockito): cache hit/miss, negative caching, Redis outage fallback, rate limiter 429 and fail-open.
+- **Integration tests** (Testcontainers): the real app against throwaway Postgres 17, Redis 7 and Kafka 3.9 containers. They cover create → 302 redirect → click counted through Kafka → stats, 404 plus negative cache, JSON error responses, rate limiting per API key, and code-collision retry against the real unique constraint.
+
 ## Roadmap (8-week plan)
 - [x] Week 1–4 scaffold: create/redirect, Redis cache, Kafka analytics, rate limiter
-- [ ] Testcontainers integration tests (Postgres, Redis, Kafka)
-- [ ] Global error handler (validation → 400 JSON)
+- [x] Testcontainers integration tests (Postgres, Redis, Kafka)
+- [x] Global error handler, Redis fallback, negative caching, collision retry
 - [ ] Country analytics (GeoIP lookup in consumer)
 - [ ] Kubernetes manifests + AWS deploy (ECS/EKS, RDS, ElastiCache, MSK or Redpanda)
 - [ ] k6 results + tuning notes (indexes, Hikari pool, Kafka batching)

@@ -16,6 +16,6 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Test and package
-        run: mvn -B verify
+        run: ./mvnw -B verify   # includes Testcontainers integration tests (Docker is available on ubuntu-latest)
       - name: Build Docker image
         run: docker build -t link-shortener:${{ github.sha }} .
