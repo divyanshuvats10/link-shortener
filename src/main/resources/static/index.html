@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snip · link shortener</title>
+  <meta name="description" content="Shorten links and see who clicks them.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M10 20l12-8M10 12h4M18 20h4' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Snip home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8"/><path d="M10 20l12-8M10 12h4M18 20h4"/></svg>
+      </span>
+      Snip
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" id="tab-shorten" aria-controls="view-shorten" aria-selected="true" data-view="shorten">Shorten</button>
+      <button class="tab" role="tab" id="tab-stats" aria-controls="view-stats" aria-selected="false" data-view="stats">Analytics</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Shorten -->
+    <section id="view-shorten" class="view" role="tabpanel" aria-labelledby="tab-shorten">
+      <div class="hero">
+        <h1>Short links, real numbers.</h1>
+        <p class="lede">Paste a long URL to get a 7-character link. Every click goes through Kafka into hourly stats.</p>
+
+        <form id="shorten-form" class="shorten" novalidate>
+          <label for="url" class="sr-only">Long URL</label>
+          <input id="url" name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="https://example.com/a/very/long/path?with=params" required>
+          <button type="submit" class="btn btn-primary" id="shorten-btn">
+            <span class="btn-label">Shorten</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+
+        <div id="result" class="result" hidden aria-live="polite">
+          <div class="result-main">
+            <a id="result-link" class="result-link" target="_blank" rel="noopener"></a>
+            <p class="result-target">→ <span id="result-target"></span></p>
+          </div>
+          <div class="result-actions">
+            <button class="btn btn-ghost" id="copy-btn" type="button">Copy</button>
+            <button class="btn btn-ghost" id="result-stats-btn" type="button">View stats</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="recent" aria-labelledby="recent-h">
+        <div class="section-head">
+          <h2 id="recent-h">Your recent links</h2>
+          <button class="link-btn" id="clear-history" type="button" hidden>Clear</button>
+        </div>
+        <p class="muted small">Stored only in this browser.</p>
+        <ul id="recent-list" class="recent-list"></ul>
+        <p id="recent-empty" class="empty">No links yet. Shorten one above.</p>
+      </section>
+    </section>
+
+    <!-- Analytics -->
+    <section id="view-stats" class="view" role="tabpanel" aria-labelledby="tab-stats" hidden>
+      <form id="stats-form" class="lookup">
+        <label for="code-input" class="sr-only">Short code or short URL</label>
+        <input id="code-input" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Short code or short URL, e.g. aB3xK9q">
+        <button type="submit" class="btn btn-primary">Load stats</button>
+        <button type="button" class="btn btn-ghost" id="refresh-btn" title="Reload stats" hidden>Refresh</button>
+      </form>
+      <p id="stats-error" class="form-error" role="alert" hidden></p>
+
+      <div id="stats-body" hidden>
+        <div class="stat-row">
+          <div class="tile">
+            <p class="tile-label">Total clicks</p>
+            <p class="tile-value" id="stat-total">0</p>
+          </div>
+          <div class="tile">
+            <p class="tile-label">Last 24 hours</p>
+            <p class="tile-value" id="stat-24h">0</p>
+          </div>
+          <div class="tile">
+            <p class="tile-label">Busiest hour</p>
+            <p class="tile-value tile-value-sm" id="stat-peak">—</p>
+          </div>
+          <div class="tile">
+            <p class="tile-label">Top source</p>
+            <p class="tile-value tile-value-sm" id="stat-top-ref">—</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Clicks per hour <span class="muted">· last 24 hours</span></h2>
+            <button class="link-btn" type="button" data-table-toggle="hourly">Show table</button>
+          </div>
+          <div class="chart" id="hourly-chart"></div>
+          <div class="table-wrap" id="hourly-table" hidden></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Top sources</h2>
+            <button class="link-btn" type="button" data-table-toggle="referrers">Show table</button>
+          </div>
+          <div class="chart" id="referrer-chart"></div>
+          <div class="table-wrap" id="referrers-table" hidden></div>
+        </div>
+
+        <p class="muted small" id="stats-note">Clicks arrive through Kafka, so a new click can take a second or two to show up.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Spring Boot · PostgreSQL · Redis · Kafka · <a href="/actuator/health" target="_blank" rel="noopener">health</a>
+  </footer>
+
+  <div id="tooltip" class="tooltip" role="status" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

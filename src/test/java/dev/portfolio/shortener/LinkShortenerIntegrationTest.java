@@ -124,6 +124,21 @@ class LinkShortenerIntegrationTest {
     }
 
     @Test
+    void servesTheFrontendWithoutShadowingRedirects() throws Exception {
+        HttpResponse<String> index = get("/", "it-ui", null);
+        assertThat(index.statusCode()).isEqualTo(200);
+        assertThat(index.headers().firstValue("Content-Type")).hasValueSatisfying(ct -> assertThat(ct).startsWith("text/html"));
+        assertThat(index.body()).contains("<script src=\"app.js\"");
+
+        assertThat(get("/app.js", "it-ui", null).statusCode()).isEqualTo(200);
+        assertThat(get("/app.css", "it-ui", null).statusCode()).isEqualTo(200);
+
+        // Static files and 7-character redirect codes share the root path; codes must still redirect
+        String code = createLink("https://example.com/ui", "it-ui");
+        assertThat(get("/" + code, "it-ui", null).statusCode()).isEqualTo(302);
+    }
+
+    @Test
     void unknownCodeReturns404AndIsNegativelyCached() throws Exception {
         assertThat(get("/Zz9Zz9Z", "it-404", null).statusCode()).isEqualTo(404);
         assertThat(redisTemplate.opsForValue().get("link:Zz9Zz9Z")).startsWith("\u0000");

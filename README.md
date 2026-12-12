@@ -20,6 +20,22 @@ A link shortener built to measure how it performs under load. It uses Spring Boo
                                       click_stats ◄── GET /api/links/{code}/stats
 ```
 
+## Web UI
+
+Open `http://localhost:8080/` once the app is running. The UI is plain HTML, CSS and JS in `src/main/resources/static/`, served by Spring Boot itself, so there is no separate build step or extra deployment.
+
+- **Shorten**: paste a URL (`https://` is added if missing), copy the short link, and keep a list of recent links stored only in your browser.
+- **Analytics** (`/#stats/<code>`): total clicks, clicks in the last 24 hours, busiest hour, and top source, plus an hourly column chart and a top-sources bar chart. Charts are hand-drawn SVG with hover/focus tooltips and a table view. They adapt to light/dark mode and mobile widths.
+- All user-supplied text is inserted with `textContent`, never `innerHTML`, so a malicious target URL can't inject markup.
+
+Demo data: `python scripts/seed_demo.py --base-url http://localhost:8080` creates 10 links, sends 250 real redirect requests, and publishes 2,500 simulated clicks from the past 48 hours to Kafka, so the charts have history. It uses only the Python standard library.
+
+Front-end development without rebuilding the jar:
+
+```powershell
+java -jar target/link-shortener-0.1.0.jar --spring.web.resources.static-locations=file:src/main/resources/static/
+```
+
 ## Run locally
 
 ```powershell
@@ -96,6 +112,7 @@ Redis and Kafka make the service faster; they are not allowed to take it down.
 - [x] Week 1–4 scaffold: create/redirect, Redis cache, Kafka analytics, rate limiter
 - [x] Testcontainers integration tests (Postgres, Redis, Kafka)
 - [x] Global error handler, Redis fallback, negative caching, collision retry
+- [x] Web UI: shorten, history, analytics charts
 - [ ] Country analytics (GeoIP lookup in consumer)
 - [ ] Kubernetes manifests + AWS deploy (ECS/EKS, RDS, ElastiCache, MSK or Redpanda)
 - [ ] k6 results + tuning notes (indexes, Hikari pool, Kafka batching)
