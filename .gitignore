@@ -4,3 +4,7 @@ target/
 .vscode/
 .env
 *.log
+
+# Python
+__pycache__/
+*.pyc
