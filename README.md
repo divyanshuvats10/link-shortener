@@ -2,6 +2,27 @@
 
 A link shortener built to measure how it performs under load. It uses Spring Boot 3 on Java 21, PostgreSQL, Redis (for caching and rate limiting) and Kafka (for click analytics).
 
+![Java 21](https://img.shields.io/badge/Java_21-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring_Boot_3-6DB33F?logo=springboot&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_17-4169E1?logo=postgresql&logoColor=white) ![Redis](https://img.shields.io/badge/Redis_7-DC382D?logo=redis&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka_3.9-231F20?logo=apachekafka&logoColor=white) ![k6](https://img.shields.io/badge/k6-7D64FF?logo=k6&logoColor=white)
+
+![Analytics page for a short link](docs/screenshots/analytics.png)
+
+### Highlights
+
+- **Redis cache in front of Postgres**: at 2,000 redirects/s, p95 latency drops from 180 ms to about 11 ms (about 17×), measured with k6. See [Load testing](#load-testing).
+- **Click analytics through Kafka**: each redirect publishes a click event, and a consumer rolls them up into hourly stats per link and source.
+- **Per-API-key rate limiting**: a Redis token bucket in a Lua script, so the check is atomic.
+- **Keeps redirecting when Redis or Kafka fail**: it falls back to Postgres, drops analytics events rather than blocking a redirect, and caches 404s. See [Reliability](#reliability).
+- **Tested against real infrastructure**: JUnit 5 and Mockito unit tests, plus Testcontainers integration tests with Postgres, Redis and Kafka.
+- **Built-in web UI** served by Spring Boot: shorten links and view analytics charts, in light and dark mode, on desktop and mobile.
+
+## Screenshots
+
+| Shorten | Analytics (dark mode) | Mobile |
+|---|---|---|
+| ![Shorten page with recent links](docs/screenshots/shorten.png) | ![Analytics page in dark mode](docs/screenshots/analytics-dark.png) | ![Analytics page on a phone](docs/screenshots/analytics-mobile.png) |
+
+Screenshots use the demo data from `scripts/seed_demo.py` (see [Web UI](#web-ui)).
+
 ## Architecture
 
 ```
