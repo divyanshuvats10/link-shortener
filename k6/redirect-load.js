@@ -2,7 +2,7 @@
 // Run:  k6 run k6/redirect-load.js
 // Tune TARGET_RPS and watch p95/p99 in the summary.
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, sleep } from 'k6';
 
 const BASE = __ENV.BASE_URL || 'http://localhost:8080';
 const TARGET_RPS = Number(__ENV.TARGET_RPS || 2000);
@@ -25,15 +25,22 @@ export const options = {
 };
 
 // Create a pool of links once, before the test starts.
-// Uses separate API keys so creation isn't rate limited.
+// Creation is rate limited per account, so it backs off on 429 (about 20 s for 200 links at the default limit).
 export function setup() {
+  const json = { 'Content-Type': 'application/json' };
+  const account = { email: `k6-${Date.now()}@load.test`, password: `k6-${Math.random()}-password` };
+  const registered = http.post(`${BASE}/api/auth/register`, JSON.stringify(account), { headers: json });
+  if (registered.status !== 201) throw new Error(`Could not register: ${registered.status} ${registered.body}`);
+  const headers = { ...json, Authorization: `Bearer ${registered.json('token')}` };
   const codes = [];
   for (let i = 0; i < 200; i++) {
-    const res = http.post(
-      `${BASE}/api/links`,
-      JSON.stringify({ url: `https://example.com/page/${i}` }),
-      { headers: { 'Content-Type': 'application/json', 'X-API-Key': `setup-${i}` } },
-    );
+    const create = () => http.post(`${BASE}/api/links`, JSON.stringify({ url: `https://example.com/page/${i}` }), { headers });
+    let res = create();
+    while (res.status === 429) {
+      sleep(1);
+      res = create();
+    }
+    if (res.status !== 201) throw new Error(`Could not create a link: ${res.status} ${res.body}`);
     codes.push(res.json('code'));
   }
   return { codes };

@@ -16,15 +16,37 @@
       </span>
       Snip
     </a>
-    <nav class="tabs" role="tablist" aria-label="Sections">
+    <nav class="tabs" role="tablist" aria-label="Sections" hidden>
       <button class="tab" role="tab" id="tab-shorten" aria-controls="view-shorten" aria-selected="true" data-view="shorten">Shorten</button>
       <button class="tab" role="tab" id="tab-stats" aria-controls="view-stats" aria-selected="false" data-view="stats">Analytics</button>
     </nav>
+    <div id="account" class="account" hidden>
+      <span id="account-email" class="account-email"></span>
+      <button class="link-btn" id="sign-out" type="button">Sign out</button>
+    </div>
   </header>
 
   <main>
+    <!-- Sign in / create account -->
+    <section id="view-auth" class="view auth" aria-labelledby="auth-h" hidden>
+      <h1 id="auth-h">Sign in</h1>
+      <p class="lede">Links and their stats belong to your account.</p>
+      <form id="auth-form" novalidate>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-primary" id="auth-btn">
+          <span class="btn-label">Sign in</span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+      </form>
+      <p id="auth-error" class="form-error" role="alert" hidden></p>
+      <p class="muted small"><span id="auth-switch-text">New here?</span> <button class="link-btn" id="auth-switch" type="button">Create an account</button></p>
+    </section>
+
     <!-- Shorten -->
-    <section id="view-shorten" class="view" role="tabpanel" aria-labelledby="tab-shorten">
+    <section id="view-shorten" class="view" role="tabpanel" aria-labelledby="tab-shorten" hidden>
       <div class="hero">
         <h1>Short links, real numbers.</h1>
         <p class="lede">Paste a long URL to get a 7-character link. Every click goes through Kafka into hourly stats.</p>

@@ -45,7 +45,7 @@ class LinkServiceTest {
 
     @Test
     void cacheMissLoadsFromPostgresAndCaches() {
-        when(repository.findByCode("abc1234")).thenReturn(Optional.of(new Link("abc1234", "https://example.com")));
+        when(repository.findByCode("abc1234")).thenReturn(Optional.of(new Link("abc1234", "https://example.com", 1L)));
 
         assertThat(service.resolve("abc1234")).contains("https://example.com");
         verify(ops).set("link:abc1234", "https://example.com", Duration.ofHours(1));
@@ -72,7 +72,7 @@ class LinkServiceTest {
         when(ops.get(anyString())).thenThrow(new RedisConnectionFailureException("Connection refused"));
         org.mockito.Mockito.doThrow(new RedisConnectionFailureException("Connection refused"))
                 .when(ops).set(anyString(), anyString(), any(Duration.class));
-        when(repository.findByCode("abc1234")).thenReturn(Optional.of(new Link("abc1234", "https://example.com")));
+        when(repository.findByCode("abc1234")).thenReturn(Optional.of(new Link("abc1234", "https://example.com", 1L)));
 
         assertThat(service.resolve("abc1234")).contains("https://example.com");
     }
@@ -83,7 +83,7 @@ class LinkServiceTest {
                 .when(ops).set(anyString(), anyString(), any(Duration.class));
         when(repository.saveAndFlush(any(Link.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Link link = service.create("https://example.com");
+        Link link = service.create("https://example.com", 1L);
 
         assertThat(link.getTargetUrl()).isEqualTo("https://example.com");
         verify(repository).saveAndFlush(any(Link.class));

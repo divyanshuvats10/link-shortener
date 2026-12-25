@@ -38,6 +38,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/shortener
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:-}   # set it to keep logins valid across restarts
     depends_on:
       postgres:
         condition: service_healthy

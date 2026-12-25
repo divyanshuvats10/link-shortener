@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.security.Principal;
 
 @RestController
 public class LinkController {
@@ -41,8 +42,8 @@ public class LinkController {
     }
 
     @PostMapping("/api/links")
-    public ResponseEntity<CreateLinkResponse> create(@Valid @RequestBody CreateLinkRequest request) {
-        Link link = linkService.create(request.url());
+    public ResponseEntity<CreateLinkResponse> create(@Valid @RequestBody CreateLinkRequest request, Principal principal) {
+        Link link = linkService.create(request.url(), Long.valueOf(principal.getName()));
         String shortUrl = baseUrl + "/" + link.getCode();
         return ResponseEntity.created(URI.create(shortUrl))
                 .body(new CreateLinkResponse(link.getCode(), shortUrl, link.getTargetUrl()));
