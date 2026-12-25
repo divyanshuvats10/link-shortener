@@ -1,6 +1,6 @@
 """Fill a local link shortener with demo links and click analytics.
 
-1. Creates links through the real API (POST /api/links).
+1. Signs in to a demo account (registering it on the first run) and creates links through the real API (POST /api/links).
 2. Sends real redirect requests (GET /<code>) with varied referrers and user agents,
    so the current hour's clicks flow app -> Kafka -> consumer -> Postgres.
 3. Backfills earlier hours by publishing click events with past timestamps straight
@@ -70,11 +70,28 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 opener = urllib.request.build_opener(NoRedirect)
 
 
-def create_link(base, url):
+def sign_in(base, email, password):
+    """Returns a token for the demo account, creating the account if it doesn't exist yet."""
+    for action in ("register", "login"):
+        req = urllib.request.Request(
+            f"{base}/api/auth/{action}",
+            data=json.dumps({"email": email, "password": password}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as res:
+                return json.load(res)["token"]
+        except urllib.error.HTTPError as e:
+            if action == "register" and e.code == 409:
+                continue  # already registered: log in instead
+            sys.exit(f"Could not {action} {email}: HTTP {e.code} {e.read().decode()}")
+
+
+def create_link(base, url, token):
     req = urllib.request.Request(
         f"{base}/api/links",
         data=json.dumps({"url": url}).encode(),
-        headers={"Content-Type": "application/json", "X-API-Key": "demo-seed"},
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         method="POST",
     )
     for attempt in range(5):
@@ -142,6 +159,8 @@ def publish_to_kafka(events, project_dir):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--base-url", default="http://localhost:8080")
+    p.add_argument("--email", default="demo@example.com", help="account that will own the links")
+    p.add_argument("--password", default="local-demo-only", help="its password (change it anywhere but localhost)")
     p.add_argument("--links", type=int, default=10, help="links to create (max %d)" % len(TARGETS))
     p.add_argument("--live-clicks", type=int, default=250, help="real redirect requests to send now")
     p.add_argument("--history-hours", type=int, default=48, help="hours of simulated past clicks (0 = none)")
@@ -153,8 +172,9 @@ def main():
     base = args.base_url.rstrip("/")
     project_dir = Path(__file__).resolve().parent.parent
 
-    print(f"Creating {args.links} links on {base} ...")
-    links = [create_link(base, url) for url in rng.sample(TARGETS, min(args.links, len(TARGETS)))]
+    token = sign_in(base, args.email, args.password)
+    print(f"Creating {args.links} links on {base} as {args.email} ...")
+    links = [create_link(base, url, token) for url in rng.sample(TARGETS, min(args.links, len(TARGETS)))]
 
     print(f"Sending {args.live_clicks} real redirect requests ...")
     popularity = [1 / (i + 1) ** 0.9 for i in range(len(links))]
@@ -172,7 +192,8 @@ def main():
     time.sleep(4)
     print(f"\n{'Clicks':>7}  Analytics page")
     for link in links:
-        with urllib.request.urlopen(f"{base}/api/links/{link['code']}/stats", timeout=10) as res:
+        req = urllib.request.Request(f"{base}/api/links/{link['code']}/stats", headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=10) as res:
             total = json.load(res)["totalClicks"]
         print(f"{total:>7}  {base}/#stats/{link['code']}   -> {link['targetUrl']}")
 

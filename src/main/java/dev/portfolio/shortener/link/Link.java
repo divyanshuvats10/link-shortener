@@ -26,16 +26,22 @@ public class Link {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** Account that created the link; null for links made before accounts existed. */
+    @Column(name = "owner_id")
+    private Long ownerId;
+
     protected Link() {
     }
 
-    public Link(String code, String targetUrl) {
+    public Link(String code, String targetUrl, Long ownerId) {
         this.code = code;
         this.targetUrl = targetUrl;
+        this.ownerId = ownerId;
     }
 
     public Long getId() { return id; }
     public String getCode() { return code; }
     public String getTargetUrl() { return targetUrl; }
     public Instant getCreatedAt() { return createdAt; }
+    public Long getOwnerId() { return ownerId; }
 }

@@ -32,6 +32,9 @@ spring:
 
 app:
   base-url: ${BASE_URL:http://localhost:8080}
+  security:
+    jwt-secret: ${JWT_SECRET:}   # at least 32 bytes; if empty, a random one is generated on each start
+    token-ttl: ${JWT_TTL:1h}
   cache:
     enabled: ${CACHE_ENABLED:true}   # set false to measure the Postgres-only baseline
   kafka:
@@ -45,4 +48,4 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health

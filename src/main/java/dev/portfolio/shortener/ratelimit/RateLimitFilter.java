@@ -7,13 +7,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/** Limits /api/** per API key (X-API-Key header), falling back to client IP. */
-@Component
+/**
+ * Limits /api/** per authenticated account, falling back to client IP for anonymous calls (login, register).
+ * Runs inside the security filter chain after authentication (see SecurityConfig), so the account is
+ * verified: an invented API key can't get a fresh bucket. Deliberately not a @Component, because Spring Boot
+ * would also register it as a plain servlet filter.
+ */
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
@@ -34,8 +37,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String apiKey = request.getHeader("X-API-Key");
-        String clientKey = apiKey != null && !apiKey.isBlank() ? "key:" + apiKey : "ip:" + request.getRemoteAddr();
+        String accountId = request.getRemoteUser(); // null when anonymous
+        String clientKey = accountId != null ? "account:" + accountId : "ip:" + request.getRemoteAddr();
 
         if (allowed(clientKey)) {
             chain.doFilter(request, response);

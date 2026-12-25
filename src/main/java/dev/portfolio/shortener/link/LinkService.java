@@ -40,11 +40,11 @@ public class LinkService {
      * Not @Transactional on purpose: each saveAndFlush runs in its own transaction, so a failed
      * insert doesn't leave a rollback-only transaction behind for the retry.
      */
-    public Link create(String targetUrl) {
+    public Link create(String targetUrl, Long ownerId) {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             String code = codeGenerator.next();
             try {
-                Link link = repository.saveAndFlush(new Link(code, targetUrl));
+                Link link = repository.saveAndFlush(new Link(code, targetUrl, ownerId));
                 cachePut(code, targetUrl, CACHE_TTL); // also overwrites a "not found" marker for this code
                 return link;
             } catch (DataIntegrityViolationException e) {

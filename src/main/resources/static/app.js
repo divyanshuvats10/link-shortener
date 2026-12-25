@@ -5,7 +5,7 @@
 const $ = (sel) => document.querySelector(sel);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CODE_RE = /^[0-9A-Za-z]{7}$/;
-const HISTORY_KEY = 'snip.links';
+const SESSION_KEY = 'snip.session';
 const nf = new Intl.NumberFormat();
 
 function el(tag, attrs = {}, text) {
@@ -31,17 +31,24 @@ function toast(message) {
 
 /** Calls the API and turns its JSON error shape into a readable message. */
 async function api(path, options = {}) {
+  const session = readSession();
+  const headers = { 'Content-Type': 'application/json' };
+  if (session) headers.Authorization = `Bearer ${session.token}`;
   let res;
   try {
-    res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+    res = await fetch(path, { headers, ...options });
   } catch {
     throw new Error('Could not reach the server. Is it running?');
   }
   const body = await res.json().catch(() => null);
   if (res.ok) return body;
+  if (res.status === 401 && session) {
+    signOut('Your session has expired. Sign in again.');
+    throw new Error('Your session has expired. Sign in again.');
+  }
   if (res.status === 429) throw new Error('Too many requests. Wait a second and try again.');
   const detail = body?.details?.[0];
-  if (detail) throw new Error(`${detail.field === 'url' ? 'URL' : detail.field} ${detail.message}.`);
+  if (detail) throw new Error(`${detail.field === 'url' ? 'URL' : detail.field[0].toUpperCase() + detail.field.slice(1)} ${detail.message}.`);
   throw new Error(body?.message || `Request failed (${res.status}).`);
 }
 
@@ -67,6 +74,90 @@ async function copy(text) {
   toast('Copied to clipboard');
 }
 
+/* ---------- account ---------- */
+
+/** The signed-in account ({email, token, expiresAt}), or null once the token has expired. */
+function readSession() {
+  try {
+    const session = JSON.parse(localStorage.getItem(SESSION_KEY));
+    return session && session.expiresAt > Date.now() ? session : null;
+  } catch { return null; }
+}
+
+let registering = false;
+function setAuthMode(register) {
+  registering = register;
+  const action = register ? 'Create account' : 'Sign in';
+  $('#auth-h').textContent = action;
+  $('#auth-btn .btn-label').textContent = action;
+  $('#password').autocomplete = register ? 'new-password' : 'current-password';
+  $('#auth-switch-text').textContent = register ? 'Already have an account?' : 'New here?';
+  $('#auth-switch').textContent = register ? 'Sign in' : 'Create an account';
+  showError($('#auth-error'), '');
+}
+
+/** Shows the app when signed in, or only the sign-in form when not. */
+function renderAccount() {
+  const session = readSession();
+  $('.tabs').hidden = !session;
+  $('#account').hidden = !session;
+  $('#account-email').textContent = session?.email ?? '';
+  $('#view-auth').hidden = Boolean(session);
+  if (session) {
+    renderHistory();
+    showView('shorten', { updateHash: false });
+    route();
+  } else {
+    $('#view-shorten').hidden = true;
+    $('#view-stats').hidden = true;
+  }
+}
+
+function signOut(message = '') {
+  localStorage.removeItem(SESSION_KEY);
+  // Leave nothing of this account on screen for the next one
+  $('#result').hidden = true;
+  $('#stats-body').hidden = true;
+  $('#refresh-btn').hidden = true;
+  $('#code-input').value = '';
+  lastResult = lastStats = currentCode = null;
+  setAuthMode(false);
+  showError($('#auth-error'), message);
+  renderAccount();
+}
+
+$('#sign-out').addEventListener('click', () => {
+  history.replaceState(null, '', location.pathname);
+  signOut();
+});
+$('#auth-switch').addEventListener('click', () => setAuthMode(!registering));
+
+$('#auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('#email').value.trim().toLowerCase();
+  const password = $('#password').value;
+  if (!email || !password) {
+    showError($('#auth-error'), 'Enter your email and password.');
+    return;
+  }
+  showError($('#auth-error'), '');
+  const btn = $('#auth-btn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  try {
+    const { token, expiresInSeconds } = await api(`/api/auth/${registering ? 'register' : 'login'}`,
+      { method: 'POST', body: JSON.stringify({ email, password }) });
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ email, token, expiresAt: Date.now() + expiresInSeconds * 1000 }));
+    $('#password').value = '';
+    renderAccount();
+  } catch (err) {
+    showError($('#auth-error'), err.message);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+  }
+});
+
 /* ---------- tabs + routing (#stats/<code>) ---------- */
 
 function showView(view, { updateHash = true } = {}) {
@@ -87,6 +178,7 @@ for (const tab of document.querySelectorAll('.tab')) {
 }
 
 function route() {
+  if (!readSession()) return;
   const m = location.hash.match(/^#stats\/([0-9A-Za-z]{7})$/);
   if (m) {
     showView('stats', { updateHash: false });
@@ -101,14 +193,16 @@ function openStats(code) {
   else location.hash = `stats/${code}`;
 }
 
-/* ---------- history (this browser only) ---------- */
+/* ---------- history (this browser only, one list per account) ---------- */
+
+const historyKey = () => `snip.links.${readSession()?.email}`;
 
 function readHistory() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
+  try { return JSON.parse(localStorage.getItem(historyKey())) || []; } catch { return []; }
 }
 
 function saveHistory(items) {
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 20)));
+  localStorage.setItem(historyKey(), JSON.stringify(items.slice(0, 20)));
   renderHistory();
 }
 
@@ -136,7 +230,7 @@ function renderHistory() {
 }
 
 $('#clear-history').addEventListener('click', () => {
-  localStorage.removeItem(HISTORY_KEY);
+  localStorage.removeItem(historyKey());
   renderHistory();
 });
 
@@ -437,5 +531,4 @@ for (const btn of document.querySelectorAll('[data-table-toggle]')) {
 
 /* ---------- start ---------- */
 
-renderHistory();
-route();
+renderAccount();
